@@ -1,9 +1,9 @@
 import React,{useEffect,useState as use} from 'react'
 import {createRoot} from 'react-dom/client'
-import {Camera,Coffee,Check,ClipboardCheck,LayoutDashboard,ClipboardList,ListTodo,FileText,Store,Plus,Sparkles,Printer,X,Trash2,Settings,ImagePlus,Clock3,ChartNoAxesCombined,KeyRound,ScanLine,Calendar,LogOut,Copy,ShieldCheck} from 'lucide-react'
-import {expiry,score,status,uid} from './domain.mjs'
+import {Camera,Coffee,Check,ClipboardCheck,LayoutDashboard,ClipboardList,ListTodo,FileText,Store,Plus,Sparkles,Printer,X,Trash2,Clock3,ChartNoAxesCombined,KeyRound,ScanLine,LogOut} from 'lucide-react'
+import {expiry,score,status} from './domain.mjs'
 import {call,compress,offline,save,stored,today} from './client.mjs'
-import {base,suggest} from './catalog.mjs'
+import {suggest} from './catalog.mjs'
 const date=d=>d?d.split('-').reverse().join('.'):'—'
 const nav=[['home','Обзор',LayoutDashboard],['templates','Шаблоны',ClipboardList],['tasks','Задачи',ListTodo],['reports','Отчёты',FileText],['account','Сеть',Store]]
 const logo=<span className="brand"><i><Coffee size={23}/></i>BrewCheck</span>
@@ -102,7 +102,7 @@ function Inspection({s,selected,mutate,go,token,mode}){
  <div className="dual"><button className={a.ok===true?'yes':''} onClick={()=>change({ok:true})}><Check/>Да</button><button className={a.ok===false?'no':''} onClick={()=>change({ok:false})}><X/>Нет</button></div>
  <input placeholder={a.ok===false?'Что исправить?':'Комментарий'} maxLength={300} value={a.note} onChange={e=>change({note:e.target.value})}/>
  <Photo value={a.file} required={it.photo} onChange={file=>change({file})} label={it.photo?'Обязательное фото':'Добавить фото'}/>
- <Scanner key={a.file?.slice(-60)} a={a} patch={change} token={token} mode={mode}/>
+ {/срок|молок|годен|годност|дат[ауые]|просроч|упаков|маркиров|хранен/i.test(it.q)&&<Scanner key={a.file?.slice(-60)} a={a} patch={change} token={token} mode={mode}/>}
  {a.ok===false&&<div className="alert"><b>Будет создана задача</b><div className="dual fields"><label>Ответственный<input maxLength={60} placeholder="Имя сотрудника" value={a.owner} onChange={e=>change({owner:e.target.value})}/></label><label>Исправить до<input type="date" min={today()} value={a.due} onChange={e=>change({due:e.target.value})}/></label></div></div>}
  </section>})}
  <button className="primary" onClick={async()=>{const r=await mutate({type:'audit',place,id,answers});if(r)go('report',r.audits[0].id)}}>Завершить проверку</button></div>
@@ -114,7 +114,7 @@ function Task({t,s,mutate,token,go}){
  <h2>{t.title}</h2><p>{t.owner} · {t.after?'Закрыта '+date(t.closed):'До '+date(t.due)}</p>
  <div className="row"><button onClick={()=>S(!show)}>{show?'Свернуть':t.after?'Результат':'Закрыть задачу'}</button><button className="plain" onClick={()=>go('report',t.audit)}>К отчёту</button></div>
  {show&&<div className="flow"><p>{original.q}</p><Evidence id={original.file} token={token}/>
- {t.after?<Evidence id={t.after} token={token}/>:<><Photo value={pic} onChange={P} label="Фото после" required/><button disabled={!pic} className="primary" onClick={async()=>{if(await mutate({type:'close',id:t.id,after:pic}))S(false)}}>Подтвердить исправление</button></>}</div>}</section>
+ {t.after?<Evidence id={t.after} token={token}/>:<><Photo value={pic} onChange={P} label="Фото после" required/><button disabled={!pic} className="primary" onClick={async()=>{if(await mutate({type:'close',id:t.id,after:pic})){S(false);go('report',t.audit)}}}>Подтвердить исправление</button></>}</div>}</section>
 }
 function Report({s,id,token,go}){
  const a=s.audits.find(a=>a.id===id)
@@ -154,7 +154,7 @@ function Summary({s,go}){
  {!active.length?<p>Открытых задач пока нет.</p>:active.sort((a,b)=>a.due.localeCompare(b.due)).slice(0,3).map(t=><button className="todo" key={t.id} onClick={()=>go('tasks')}><Clock3/><div><b>{t.title}</b><small>{t.place} · {t.owner} · {date(t.due)}</small></div></button>)}</div></div>
  <History s={s} go={go} short/></>
 }
-function Account({s,token,mutate,quit}){
+function Account({s,token,mutate,quit,go}){
  const [p,P]=use(''),[visible,V]=use(false)
  return <div className="flow"><section className="card"><h2>Кофейни сети</h2>{s.places.map(x=><p key={x}>{x}</p>)}<form className="row" onSubmit={async e=>{e.preventDefault();if(await mutate({type:'place',name:p}))P('')}}><input required maxLength={60} placeholder="Новая кофейня" value={p} onChange={e=>P(e.target.value)}/><button>Добавить</button></form></section>
  {!s.demo&&<section className="card"><h2><KeyRound/>Код доступа к сети</h2><p>Сохраните код перед выходом. Любой, у кого он есть, получает полный доступ к сети. {offline?'В этой версии код работает только в текущем браузере.':''}</p>
@@ -162,12 +162,12 @@ function Account({s,token,mutate,quit}){
  <section className="card"><h2>Первые действия</h2>{s.demo?<p>Аналитика доступна в созданной сети.</p>:['Регистрация','Первый шаблон','Первая проверка','Первая задача'].map((t,k)=>{
  const event=s.events.find(e=>e.type===['registration','template','audit','task'][k])
  return <p className="between" key={t}>{t}<small>{event?new Date(event.at).toLocaleString('ru'):'—'}</small></p>})}</section>
- <button onClick={quit}><LogOut/>На главную</button></div>
+ <button className="primary" onClick={()=>go('inspect')}>Начать проверку</button><button onClick={quit}><LogOut/>На главную</button></div>
 }
 function App(){
  const [s,State]=use(null),[token,Token]=use(''),[mode,Mode]=use(''),[page,Page]=use('home'),[arg,Arg]=use(null),[error,E]=use(''),[busy,B]=use(false),[done,D]=use(false)
  const fail=e=>E(e.message||'Не удалось выполнить действие')
- function go(p,a=null){Page(p);Arg(a);E('');window.scrollTo(0,0)}
+ function go(p,a=null){if(p==='tasks')D(false);Page(p);Arg(a);E('');window.scrollTo(0,0)}
  async function enter(code,name){
    B(true)
    try{const r=await call(name?{type:'register',name}:{type:'load'},code)
@@ -205,4 +205,5 @@ function App(){
  {s.tasks.filter(t=>!!t.after===done).map(t=><Task {...props} t={t} key={t.id}/>)}{!s.tasks.some(t=>!!t.after===done)&&<section className="card">Здесь пока нет задач.</section>}</div>}
  </main></div>}</>
 }
-createRoot(document.getElementById('root')).render(<App/>)
+export {App,Landing,Summary,Editor,Inspection,Task,Report,Account,History}
+if(typeof document!=='undefined')createRoot(document.getElementById('root')).render(<App/>)

@@ -1,6 +1,6 @@
 import {apply,initial,suggest} from './catalog.mjs'
 import {day,parseDate,uid} from './domain.mjs'
-export const offline=location.protocol==='file:'
+export const offline=globalThis.location?.protocol==='file:'
 export const today=(n=0)=>day(n,new Date(Date.now()+10800000))
 const memory={}
 export const stored=k=>{try{return localStorage.getItem(k)}catch{return memory[k]}}
@@ -21,8 +21,9 @@ function local(key,value){
 }
 export async function call(body,token){
  const {type}=body
+ if(type==='load'&&!/^[a-f0-9-]{36}$/.test(token)&&token!=='demo')throw Error('Проверьте код доступа')
  if(offline||token==='demo'){
-  if(type==='visit')return
+  if(type==='visit')return local(uid(),{type,at:Date.now()})
   if(type==='lead')return local(uid(),body)
   if(type==='register'){
    token=uid()
@@ -31,7 +32,7 @@ export async function call(body,token){
   if(type==='suggest')return {template:suggest(body.prompt),engine:'Локальный подбор из базы вопросов'}
   if(type==='ocr')return scan(body.image)
   let state=await local(token)
-  if(!state && token==='demo')state=initial('Кофейни',true,today())
+  if(!state && token==='demo'){state=initial('Кофейни',true,today());await local(token,state)}
   if(!state)throw Error('Код не найден в этом браузере')
   if(type!=='load'&&type!=='register'){
    if(body.version!==state.version)throw Error('Обновите страницу')

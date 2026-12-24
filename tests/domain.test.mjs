@@ -28,3 +28,6 @@ test('expiry boundaries and ambiguous OCR',()=>{
  assert.equal(parseDate('До 31.12.26'),'2026-12-31')
  for(const bad of ['29.02.2025','10.11.26 15.11.26','нет даты']) assert.equal(parseDate(bad),'')
 })
+test('do not propose dates labeled as production',()=>{
+ for(const t of ['Изготовлено 01.01.2026','MFG 21.12.26','Произведено 13/03/26'])assert.equal(parseDate(t),'')
+})

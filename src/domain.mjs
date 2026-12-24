@@ -1,6 +1,13 @@
 export function check(ok, message) { if(!ok) throw new Error(message) }
 export const day = (delta=0,now=new Date())=>new Date(+now+86400000*delta).toISOString().slice(0,10)
-export const uid = ()=>crypto.randomUUID()
+export function uid(){
+  if(crypto.randomUUID)return crypto.randomUUID()
+  const b=crypto.getRandomValues(new Uint8Array(16))
+  b[6]=(b[6]&15)|64
+  b[8]=(b[8]&63)|128
+  const hex=Array.from(b,v=>v.toString(16).padStart(2,'0')).join('')
+  return [hex.slice(0,8),hex.slice(8,12),hex.slice(12,16),hex.slice(16,20),hex.slice(20)].join('-')
+}
 export function validDay(value){
   return typeof value==='string' && /^20\d\d-\d\d-\d\d$/.test(value) && !isNaN(Date.parse(value)) && day(0,new Date(value))===value
 }
@@ -44,6 +51,7 @@ export function expiry(date,today=day()){
   return {ok:days>=0,label:days<0?'Срок истёк '+date:days===0?'Последний день срока':'До окончания срока '+days+' дн.'}
 }
 export function parseDate(raw){
+  if(/изгот|произв|упакован|mfg|prod[. ]|manufactur/i.test(raw))return ''
   const matches=[...raw.matchAll(/\b(20\d\d|\d{2})[./-](\d{2})[./-](20\d\d|\d{2})\b/g)]
   const dates=matches.map(([,a,m,b])=>a.length===4?[a,m,b].join('-'):[b.length===2?'20'+b:b,m,a].join('-'))
   return dates.length===1 && validDay(dates[0])?dates[0]:''

@@ -3,7 +3,7 @@ WORKDIR /app
 COPY package*.json ./
 RUN npm install --no-audit --no-fund
 COPY . .
-RUN npm test && npm run build
+RUN npm run build && npm test
 FROM node:24-alpine
 WORKDIR /app
 COPY --from=build /app/dist ./dist
