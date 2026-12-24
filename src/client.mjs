@@ -17,11 +17,25 @@ export const save = (k, v) => {
     memory[k] = v;
   }
 };
-function local(key, value) {
+const sessionData = new Map();
+let temporary=false;
+async function local(key,value){
+  if(!temporary){
+    try{return await persistent(key,value)}
+    catch(e){
+      if(!['SecurityError','InvalidStateError','ReferenceError','NotAllowedError'].includes(e.name))throw e;
+      temporary=true;
+      globalThis.alert?.('Хранилище браузера отключено. Данные будут доступны до закрытия страницы.');
+    }
+  }
+  if(value) sessionData.set(key,structuredClone(value));
+  return structuredClone(sessionData.get(key));
+}
+function persistent(key, value) {
   return new Promise((resolve, reject) => {
     const db = indexedDB.open('brewcheck-v1', 1);
     db.onupgradeneeded = () => db.result.createObjectStore('data');
-    db.onerror = () => reject(Error('Браузер блокирует хранилище. Откройте файл в Chrome.'));
+    db.onerror = () => reject(db.error);
     db.onsuccess = () => {
       const tx = db.result.transaction('data', 'readwrite');
       const store = tx.objectStore('data');
