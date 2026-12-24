@@ -1,0 +1,5 @@
+CREATE TABLE IF NOT EXISTS workspaces (key TEXT PRIMARY KEY, rev INTEGER NOT NULL, payload TEXT NOT NULL);
+--> statement-breakpoint
+CREATE TABLE IF NOT EXISTS photos (id TEXT PRIMARY KEY, owner TEXT NOT NULL, data TEXT NOT NULL);
+--> statement-breakpoint
+CREATE TABLE IF NOT EXISTS interactions (id TEXT PRIMARY KEY, kind TEXT NOT NULL, contact TEXT, created TEXT DEFAULT CURRENT_TIMESTAMP);
