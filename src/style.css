@@ -3,15 +3,11 @@
 *{box-sizing:border-box;min-width:0}
 body,h1,h2,p{margin:0}
 button,input,textarea,select{font:inherit;color:inherit;border:1px solid #d5dfd9;border-radius:12px;background:white;padding:11px 14px;max-width:100%}
-button,.upload{display:inline-flex;align-items:center;justify-content:center;gap:8px;font-size:.94rem;font-weight:600;cursor:pointer;line-height:1.28;min-height:44px;transition:background .15s,transform .15s}
-button:hover,.upload:hover{background:#edf5ed}
-button:active{transform:translateY(1px)}
+button,.upload{display:inline-flex;align-items:center;justify-content:center;gap:8px;font-size:.94rem;font-weight:600;cursor:pointer;line-height:1.28;min-height:44px}
 button:disabled{opacity:.55;cursor:default}
 button svg,.upload svg,h2 svg,.todo svg,.stat svg{width:20px;height:20px;flex-shrink:0;stroke-width:1.85}
 button.primary{background:var(--green);border-color:var(--green);color:white}
-button.primary:hover{background:#084531}
 button.plain,.icon{color:var(--green);border:0;background:transparent;padding:4px 0}
-.plain:hover{text-decoration:underline}
 .icon{padding:9px}
 input,textarea,select{width:100%;display:block;font-size:1rem;font-weight:400}
 input,select{height:48px}
@@ -218,3 +214,34 @@ input[type=date]{-webkit-appearance:none}
 .evidence img{width:145px;height:120px;object-fit:contain}
 }
 
+
+.app[hidden]{display:none}
+.home-link{text-align:left}
+.upload:focus-within{outline:3px solid #76ae83;outline-offset:2px}
+@media (hover:hover) and (pointer:fine){
+  button:enabled:not(.plain,.icon,.primary,.toast,.yes,.no,.bad,nav button,.contact button):hover,.upload:hover{background:#edf5ed}
+  button.primary:enabled:hover{background:#0d694b;border-color:#0d694b}
+  .contact button:enabled:hover{background:#e2f9aa}
+  button:enabled:not(.plain,.icon,.toast,nav button):hover,.upload:hover{
+    box-shadow:0 5px 13px #14594321,0 0 0 2px #72ad811f
+  }
+  button.primary:enabled:hover{box-shadow:0 7px 18px #14594338,0 0 0 3px #a0ce812e}
+  .plain:enabled:hover,.icon:enabled:hover{color:#087653}
+  .home-link:hover .brand i{background:#0d694b;box-shadow:0 4px 11px #14594338}
+  nav button:enabled:hover{background:#e6f1e7;color:var(--green)}
+}
+@media (prefers-reduced-motion:no-preference){
+  button,.upload,.brand i,nav button svg{
+    transition:transform .19s cubic-bezier(.2,.8,.25,1),box-shadow .19s,background-color .19s,border-color .19s,color .19s
+  }
+  @media (hover:hover) and (pointer:fine){
+    button:enabled:not(.plain,.toast,nav button):hover,.upload:hover{transform:translateY(-2px) scale(1.025)}
+    .plain:enabled:hover{transform:translateY(-1px)}
+    .home-link:hover .brand i{transform:rotate(-7deg) scale(1.06)}
+    nav button:hover svg{transform:translateY(-1px) scale(1.12)}
+    .art>svg,.receipt{transition:transform .55s cubic-bezier(.2,.75,.22,1)}
+    .art:hover>svg{transform:scale(1.035) rotate(2deg)}
+    .art:hover .receipt{transform:translateY(-5px) rotate(-2deg)}
+  }
+  button:enabled:not(.toast):active,.upload:active{transform:scale(.97)!important;transition-duration:75ms;box-shadow:none}
+}

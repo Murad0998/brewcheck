@@ -9,9 +9,13 @@ import { suggest, splitNotes } from './catalog.mjs';
 const date = d => d ? d.split('-').reverse().join('.') : '—';
 const nav = [['home', 'Обзор', LayoutDashboard], ['templates', 'Шаблоны', ClipboardList], ['tasks', 'Задачи', ListTodo], ['reports', 'Отчёты', FileText], ['account', 'Сеть', Store]];
 const logo = <span className="brand"><i><Coffee size={23} /></i>BrewCheck</span>;
+function HomeButton({ onClick }) {
+  return <button type="button" className="plain home-link" title="На главную" aria-label="BrewCheck — на главную" onClick={onClick}>{logo}</button>;
+}
 const badge = score => <strong className={'tag ' + (score < 80 ? 'amber' : '')}>{score} / 100</strong>;
 function Landing({
   enter,
+  resume,
   fail
 }) {
   const [panel, set] = use(''),
@@ -26,13 +30,15 @@ function Landing({
     N('');
   };
   return <div className="landing">
- <header>{logo}<div className="row"><button className="plain" onClick={() => toggle('login')}>Войти</button><button className="primary" onClick={() => toggle('register')}>Создать сеть</button></div></header>
+ <header><HomeButton onClick={() => window.scrollTo({top: 0, behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth'})} />
+ {resume ? <button onClick={resume}>Вернуться</button> : <div className="row"><button className="plain" onClick={() => toggle('login')}>Войти</button><button className="primary" onClick={() => toggle('register')}>Создать сеть</button></div>}</header>
  <main className="hero"><section>
  <div className="kicker"><span /> ДЛЯ СЕТЕЙ ИЗ 3–30 КОФЕЕН</div>
  <h1>Каждая смена <em>под контролем</em></h1>
  <p>Проводите проверки с телефона, находите просрочку по фото и следите, как команда исправляет нарушения.</p>
+ {resume ? <div className="row actions"><button className="primary" onClick={resume}>Продолжить работу</button></div> : <>
  <div className="row actions"><button className="primary" onClick={() => enter('demo')}>Открыть демо</button><button onClick={() => toggle('register')}>Начать проверку</button></div>
- <small>Демо с тремя кофейнями · Без регистрации</small></section>
+ <small>Демо с тремя кофейнями · Без регистрации</small></>}</section>
  <div className="art" aria-label="Пример отчёта">
  <svg viewBox="0 0 540 520" width="100%" aria-hidden="true">
  <defs><radialGradient id="coffee"><stop stopColor="#d69148" /><stop offset=".88" stopColor="#a34c1e" /><stop offset="1" stopColor="#e9b05e" /></radialGradient>
@@ -465,12 +471,13 @@ function Account({
         const event = s.events.find(e => e.type === ['registration', 'template', 'audit', 'task'][k]);
         return <p className="between" key={t}>{t}<small>{event ? new Date(event.at).toLocaleString('ru') : '—'}</small></p>;
       })}</section>
- <button className="primary" onClick={() => go('inspect')}>Начать проверку</button><button onClick={quit}><LogOut />На главную</button></div>;
+ <button className="primary" onClick={() => go('inspect')}>Начать проверку</button><button onClick={quit}><LogOut />Выйти</button></div>;
 }
 function App() {
   const [s, State] = use(null),
     [token, Token] = use(''),
     [mode, Mode] = use(''),
+    [showLanding, setShowLanding] = use(false),
     [page, Page] = use('home'),
     [arg, Arg] = use(null),
     [error, E] = use(''),
@@ -526,6 +533,11 @@ function App() {
       B(false);
     }
   }
+  function switchLanding(visible) {
+    E('');
+    setShowLanding(visible);
+    window.scrollTo(0, 0);
+  }
   function quit() {
     save('brew-token', '');
     State(null);
@@ -543,14 +555,15 @@ function App() {
     fail
   };
   return <>{error && <button className="toast" role="alert" onClick={() => E('')}>{error}<X /></button>}{busy && <div className="loading">Загрузка…</div>}
- {!s ? <Landing enter={enter} fail={fail} /> : <div className="app">
- <aside><button className="plain" onClick={() => go('home')}>{logo}</button><nav>{nav.map(([key, title, I]) => <button className={page === key ? 'current' : ''} key={key} onClick={() => {
+ {(!s || showLanding) && <Landing enter={enter} fail={fail} resume={s ? () => switchLanding(false) : null} />}
+ {s && <div className="app" hidden={showLanding}>
+ <aside><HomeButton onClick={() => switchLanding(true)} /><nav>{nav.map(([key, title, I]) => <button className={page === key ? 'current' : ''} key={key} onClick={() => {
             go(key);
             D(false);
           }}><I />{title}{key === 'tasks' && active.length > 0 && <b>{active.length}</b>}</button>)}</nav>
- <div className="bottom"><small>{s.demo ? 'Демонстрационная сеть' : s.name}</small><button className="plain" onClick={quit}><LogOut />На главную</button></div></aside>
+ <div className="bottom"><small>{s.demo ? 'Демонстрационная сеть' : s.name}</small><button className="plain" onClick={quit}><LogOut />Выйти</button></div></aside>
  <main className="workspace">
- <div className="between top"><button className="plain" onClick={quit}>{logo}</button><small>{s.demo ? 'Демо-данные' : offline ? 'Локальная версия' : s.name}</small></div>
+ <div className="between top"><HomeButton onClick={() => switchLanding(true)} /><small>{s.demo ? 'Демо-данные' : offline ? 'Локальная версия' : s.name}</small></div>
  <header className="between"><div><small>{s.demo ? 'Демо-сеть · ' : ''}{date(today())} · Москва</small>
  <h1>{nav.find(n => n[0] === page)?.[1] || {
                 inspect: 'Новая проверка',
