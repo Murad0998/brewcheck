@@ -129,6 +129,9 @@ progress::-moz-progress-bar{background:#498862}
 .scan .candidates button{padding-inline:10px;font-variant-numeric:tabular-nums}
 .scan summary{font-size:.875rem;cursor:pointer;color:var(--green);margin-top:10px}
 .scan .plain{min-height:32px}
+.scan > b,.scan .alert button{display:block}
+.scan .alert button{margin-top:8px;text-align:left;text-decoration:underline}
+.scan > b{margin-bottom:4px}
 .scanBody,.alert{background:#f4f7f1;border-radius:12px;padding:16px;margin-top:10px}
 .alert{background:#fff3e6;color:#75421d}
 .fields{margin-top:10px}

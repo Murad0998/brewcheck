@@ -18,7 +18,7 @@ function grams(s) {
   return new Set(out);
 }
 function rank(prompt) {
-  const query = grams(prompt),
+  const query = grams(prompt.replace(/^(?:проверь(?:те)?|проверить|контроль|проверка)\s+/i, '')),
     docs = bank.map(([q, _, tags]) => grams(tags + ' ' + q));
   const ranked = docs.map((doc, i) => ({
     i,
@@ -28,44 +28,68 @@ function rank(prompt) {
     i
   }) => !(/закрыт/i.test(prompt) && i === 4) && !(/открыт/i.test(prompt) && i === 10)).slice(0, 5);
 }
+const weight = /(?:^|\s)(\d{1,3})\s*балл(?:ов|а)?(?=\s|$)/i;
+const evidence = /(?:^|\s)(без фото|фото не обязательно|фото обязательно|обязательно(?:е)? фото|с фото|нужно фото|фото)(?=\s|$)/i;
+
+function instructions(fragment) {
+  const match = fragment.match(weight);
+  const proof = fragment.match(evidence);
+  const points = match && Number(match[1]);
+  const options = {};
+  if (points >= 1 && points <= 100) options.points = points;
+  if (proof) options.photo = !/без|не обязательно/i.test(proof[1]);
+  const text = options.points ? fragment.replace(weight, ' ') : fragment;
+  const topic = text.replace(evidence, ' ').replace(/[\s:—–-]+$/,'').trim();
+  return { topic, options };
+}
+
 export function splitNotes(raw) {
-  const items = [],
-    seen = new Set(),
-    review = [];
-  for (const fragment of raw.split(/[,;.!?\n]+/).map(x => x.trim()).filter(Boolean).slice(0, 30)) {
-    const [first, second] = rank(fragment);
-    if (first.rank < 0.7 || first.rank - second.rank < 0.12) {
-      review.push(fragment);
-      items.push({
-        q: fragment.slice(0, 250),
-        points: 10,
-        photo: false
-      });
-    } else if (!seen.has(first.i)) {
-      seen.add(first.i);
-      const [q, points] = bank[first.i];
-      items.push({
-        q,
-        points,
-        photo: false
-      });
+  const items = [], seen = new Map(), review = [];
+  const parts = raw.split(/[,.](?!\d)|[;!?\n]/).map(s => s.trim()).filter(Boolean);
+  for (const fragment of parts) {
+    const {topic,options} = instructions(fragment);
+    if (!topic && items.length) {
+      Object.assign(items.at(-1),options);
+      continue;
     }
+    if (items.length >= 30) break;
+    const [first,second] = rank(topic);
+    // Keep unfamiliar instructions and quantitative conditions verbatim.
+    if (!topic || /\d/.test(topic) || first.rank < 0.7 || first.rank-second.rank < 0.12) {
+      const q = topic || fragment;
+      review.push(q);
+      items.push({ q:q.slice(0,250), points:10, photo:false, ...options });
+      continue;
+    }
+    const previous = seen.get(first.i);
+    if (previous) {
+      Object.assign(previous,options);
+      continue;
+    }
+    const [q,points] = bank[first.i];
+    const item = {q,points,photo:false,...options};
+    seen.set(first.i,item);
+    items.push(item);
+  }
+  return {items,review};
+}
+
+export function suggest(prompt) {
+  const title = prompt.trim().slice(0,80);
+  const explicit = /[,;\n]/.test(prompt) || weight.test(prompt) || evidence.test(prompt);
+  if (explicit) {
+    const {items} = splitNotes(prompt);
+    if (items.length) return {title,items};
+  }
+  if (/^открытие (кофейни|смены)$/i.test(title)) return {title,items:structuredClone(base.items)};
+  const chosen = rank(prompt);
+  if (chosen[0].rank < 0.7 || /\d/.test(prompt)) {
+    return {title, items:[{q:prompt.trim().slice(0,250), points:10, photo:false}]};
   }
   return {
-    items,
-    review
-  };
-}
-export function suggest(prompt) {
-  const chosen = rank(prompt);
-  return {
-    title: prompt.slice(0, 80),
-    items: chosen.map(({
-      i
-    }) => ({
-      q: bank[i][0],
-      points: bank[i][1],
-      photo: false
+    title,
+    items: chosen.map(({i}) => ({
+      q: bank[i][0], points: bank[i][1], photo: false
     }))
   };
 }

@@ -110,6 +110,7 @@ function Evidence({
   return <button className={'evidence ' + (large ? 'large' : '')} onClick={() => L(!large)}><img alt="Фото проверки" src={image} /></button>;
 }
 function Editor({
+  mode,
   initial,
   go,
   mutate,
@@ -152,7 +153,9 @@ function Editor({
       B(false);
     }
   };
-  return <div className="flow"><section className="card tint"><h2><Sparkles /> Черновик по описанию</h2><textarea rows={2} placeholder="Проверь чистоту бара, маркировку молока и сроки годности" value={prompt} maxLength={400} onChange={e => P(e.target.value)} />
+  return <div className="flow"><section className="card tint"><h2><Sparkles /> Черновик по описанию</h2>
+ <small>{mode === 'OpenAI' ? 'Для создания черновика описание отправится в OpenAI.' : 'Подбор по каталогу кофейни. Для списка разделите пункты запятыми. Можно указать баллы и обязательное фото.'}</small>
+ <textarea rows={3} placeholder="Сроки молока 40 баллов с фото, температура холодильника, форма бариста" value={prompt} maxLength={400} onChange={e => P(e.target.value)} />
  <button disabled={!prompt.trim() || busy} onClick={generate}>{busy ? 'Подбираем…' : tpl.items.length ? 'Заменить вопросы' : 'Составить чек-лист'}</button> <button disabled={!prompt.trim() || busy} onClick={() => {
         const {
           items,
