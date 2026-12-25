@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { expiry, parseDate } from '../src/domain.mjs';
 import { labelDates } from '../src/label-dates.mjs';
-import { scanResult } from '../src/scanner.mjs';
+import { scanResult, readLabel, selectionBox } from '../src/scanner.mjs';
 import { ai } from '../src/ai.mjs';
 import { call } from '../src/client.mjs';
 
@@ -58,4 +58,44 @@ test('selected expiry on 25 December 2026, including the last valid day', () => 
   assert.deepEqual(expiry(dates[1], today), { ok: true, label: 'До окончания срока 26 дн.' });
   assert.equal(expiry(dates[0], today).ok, false);
   assert.deepEqual(expiry(today, today), { ok: true, label: 'Последний день срока' });
+});
+
+test('retry only after no calendar dates, and never prefill a second reading', async () => {
+  const values = ['нет даты','EXP 20.01.27'];
+  const modes = [];
+  const worker = {
+    setParameters: p => modes.push(p.tessedit_pageseg_mode),
+    recognize: async () => ({ data: { text: values.shift() } })
+  };
+  const retry = await readLabel(worker, 'sample');
+  assert.deepEqual(modes, ['11']);
+  assert.deepEqual(retry.dates, ['2027-01-20']);
+  assert.equal(retry.date,'');
+  assert.equal(retry.review,true);
+  values.push('EXP 20.01.27', 'EXP 2027. 01. 20', 'EXP 20.01.27 2026. 12. 21');
+  assert.equal((await readLabel(worker,'sample')).date, '2027-01-20');
+  const spaced = await readLabel(worker,'sample');
+  assert.deepEqual(spaced.dates,['2027-01-20']);
+  assert.equal(spaced.date,'');
+  const mixed = await readLabel(worker,'sample');
+  assert.deepEqual(mixed.dates,['2027-01-20','2026-12-21']);
+  assert.equal(mixed.date,'');
+  assert.equal(modes.length,1);
+});
+
+test('region uses original pixels, allows reverse corners and never confirms a label', async () => {
+  const rectangle=selectionBox({x:1.1,y:.75},{x:.3,y:.25},1000,400);
+  assert.deepEqual(rectangle,{left:300,top:100,width:700,height:200});
+  assert.equal(selectionBox({x:0,y:0},{x:.01,y:.9},500,400),null);
+  const worker = {
+    setParameters: p => assert.equal(p.tessedit_pageseg_mode,'7'),
+    recognize: async (image,opts) => {
+      assert.equal(image,'original');
+      assert.deepEqual(opts,{rectangle});
+      return { data: { text:'EXP 20.01.2027' } };
+    }
+  };
+  const result=await readLabel(worker,'original',rectangle);
+  assert.deepEqual(result.dates,['2027-01-20']);
+  assert.equal(result.date,'');
 });

@@ -2,7 +2,8 @@ import React, { useEffect, useState as use } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Camera, Coffee, Check, ClipboardCheck, LayoutDashboard, ClipboardList, ListTodo, FileText, Store, Plus, Sparkles, Printer, X, Trash2, Clock3, ChartNoAxesCombined, KeyRound, ScanLine, LogOut } from 'lucide-react';
 import { expiry, score, status, validDay } from './domain.mjs';
-import { call, compress, offline, save, stored, today } from './client.mjs';
+import { selectionBox } from './scanner.mjs';
+import { scan as browserScan, call, compress, offline, save, stored, today } from './client.mjs';
 import { suggest, splitNotes } from './catalog.mjs';
 const date = d => d ? d.split('-').reverse().join('.') : '—';
 const nav = [['home', 'Обзор', LayoutDashboard], ['templates', 'Шаблоны', ClipboardList], ['tasks', 'Задачи', ListTodo], ['reports', 'Отчёты', FileText], ['account', 'Сеть', Store]];
@@ -194,9 +195,47 @@ function Editor({
       })) go('templates');
     }}>Сохранить шаблон</button></div>;
 }
+function DateRegion({ image, region, change, disabled }) {
+  const [corner, setCorner] = use(null);
+  const mark = e => {
+    if (disabled) return;
+    const img = e.currentTarget;
+    const bounds = img.getBoundingClientRect();
+    const point = { x: (e.clientX-bounds.left)/bounds.width, y: (e.clientY-bounds.top)/bounds.height };
+    if (!corner) {
+      change(null);
+      setCorner(point);
+      return;
+    }
+    const box = selectionBox(corner, point, img.naturalWidth, img.naturalHeight);
+    setCorner(null);
+    change(box && { box, w: img.naturalWidth, h: img.naturalHeight });
+  };
+  return <div className="region">
+    <small aria-live="polite">{corner ? 'Теперь коснитесь противоположного угла.' :
+      region ? 'Проверьте рамку. Чтобы изменить её, коснитесь фото ещё раз.' :
+      'Коснитесь двух противоположных углов строки «Годен до». Оставьте небольшой отступ вокруг цифр.'}</small>
+    <div className="frame">
+      <img src={image} alt="Упаковка для выделения строки" draggable={false} onClick={mark} />
+      {corner && <i style={{ left: corner.x*100+'%', top: corner.y*100+'%' }} />}
+      {region && <span style={{
+        left: region.box.left/region.w*100+'%', top: region.box.top/region.h*100+'%',
+        width: region.box.width/region.w*100+'%', height: region.box.height/region.h*100+'%'
+      }} />}
+    </div>
+  </div>;
+}
+
 function Scanner({ a, patch, token, mode }) {
   const [busy, setBusy] = use(false);
   const [scan, setScan] = use(null);
+  const [selecting, setSelecting] = use(false);
+  const [region, setRegion] = use(null);
+  const changeRegion = next => {
+    setRegion(next);
+    setValue('');
+    setScan(null);
+  };
   const [value, setValue] = use('');
   const [open, setOpen] = use(false);
   const read = async () => {
@@ -206,7 +245,8 @@ function Scanner({ a, patch, token, mode }) {
     let timer;
     try {
       const result = await Promise.race([
-        call({ type: 'ocr', image: a.file }, token),
+        mode === 'Tesseract.js' ? browserScan(a.file, region?.box) :
+          call({ type: 'ocr', image: a.file }, token),
         new Promise((_, reject) => { timer = setTimeout(reject, 35000); })
       ]);
       setScan(result);
@@ -228,10 +268,18 @@ function Scanner({ a, patch, token, mode }) {
     <button className="plain" aria-expanded={open} onClick={() => setOpen(!open)}><ScanLine /> Проверить срок годности</button>
     {open && <div className="scanBody">
       <small>Снимите крупно поле «Годен до». {mode === 'OpenAI' ? 'При распознавании фото передаётся в OpenAI.' : mode === 'Tesseract.js' ? 'Для загрузки модели нужен интернет.' : 'Распознавание на Mac.'}</small>
-      <button disabled={!a.file || busy} onClick={read}>{busy ? 'Распознаём…' : 'Распознать фото'}</button>
-      {scan && a.file && <img className="labelPhoto" src={a.file} alt="Упаковка для сверки даты" />}
+      {a.file && mode === 'Tesseract.js' && <button className="plain" disabled={busy} onClick={() => {
+        setSelecting(!selecting);
+        changeRegion(null);
+      }}>{selecting ? 'Вернуться к целому фото' : 'Выделить строку с датой'}</button>}
+      {selecting && <DateRegion image={a.file} region={region} change={changeRegion} disabled={busy} />}
+      <button disabled={!a.file || busy || (selecting && !region)} onClick={read}>
+        {busy ? 'Распознаём…' : selecting ? 'Распознать строку' : 'Распознать фото'}
+      </button>
+      {scan && a.file && !selecting && <img className="labelPhoto" src={a.file} alt="Упаковка для сверки даты" />}
       {scan && <div aria-live="polite">
         {scan.error || (!scan.dates.length ? 'Дата не найдена. Введите её вручную.' :
+          scan.review ? 'Возможна ошибка. Сверьте каждую цифру с полем «Годен до» на фото.' :
           scan.date ? 'Сверьте срок с упаковкой.' : scan.dates.length > 1 ?
             'Найдено несколько дат. Выберите «Годен до».' :
             'Проверьте подпись. Выберите дату, только если это «Годен до».')}

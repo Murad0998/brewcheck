@@ -1,4 +1,4 @@
-import { scanResult } from './scanner.mjs';
+import { readLabel } from './scanner.mjs';
 import { apply, initial, suggest } from './catalog.mjs';
 import { day, uid } from './domain.mjs';
 export const offline = globalThis.location?.protocol === 'file:';
@@ -101,7 +101,7 @@ export async function call(body, token) {
   if (data.browser) return scan(body.image);
   return data;
 }
-async function scan(image) {
+export async function scan(image, rectangle) {
   if (!window.Tesseract) await new Promise((resolve, reject) => {
     const el = document.createElement('script');
     el.src = 'https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js';
@@ -111,10 +111,7 @@ async function scan(image) {
   });
   const worker = await window.Tesseract.createWorker('eng');
   try {
-    const {
-      data
-    } = await worker.recognize(image);
-    return scanResult(data.text, 'Tesseract.js');
+    return await readLabel(worker, image, rectangle);
   } finally {
     await worker.terminate();
   }
