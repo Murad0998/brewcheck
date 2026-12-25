@@ -1,3 +1,5 @@
+import { validDay } from './label-dates.mjs';
+export { validDay, parseDate } from './label-dates.mjs';
 export function check(ok, message) {
   if (!ok) throw new Error(message);
 }
@@ -9,9 +11,6 @@ export function uid() {
   b[8] = b[8] & 63 | 128;
   const hex = Array.from(b, v => v.toString(16).padStart(2, '0')).join('');
   return [hex.slice(0, 8), hex.slice(8, 12), hex.slice(12, 16), hex.slice(16, 20), hex.slice(20)].join('-');
-}
-export function validDay(value) {
-  return typeof value === 'string' && /^20\d\d-\d\d-\d\d$/.test(value) && !isNaN(Date.parse(value)) && day(0, new Date(value)) === value;
 }
 export function normalizeTemplate(t) {
   check(t.title?.trim() && t.title.length <= 100, 'Укажите название шаблона');
@@ -90,10 +89,4 @@ export function expiry(date, today = day()) {
     ok: days >= 0,
     label: days < 0 ? 'Срок истёк ' + date : days === 0 ? 'Последний день срока' : 'До окончания срока ' + days + ' дн.'
   };
-}
-export function parseDate(raw) {
-  if (/изгот|произв|упакован|mfg|prod[. ]|manufactur/i.test(raw)) return '';
-  const matches = [...raw.matchAll(/\b(20\d\d|\d{2})[./-](\d{2})[./-](20\d\d|\d{2})\b/g)];
-  const dates = matches.map(([, a, m, b]) => a.length === 4 ? [a, m, b].join('-') : [b.length === 2 ? '20' + b : b, m, a].join('-'));
-  return dates.length === 1 && validDay(dates[0]) ? dates[0] : '';
 }

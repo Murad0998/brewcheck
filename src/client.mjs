@@ -1,5 +1,6 @@
+import { scanResult } from './scanner.mjs';
 import { apply, initial, suggest } from './catalog.mjs';
-import { day, parseDate, uid } from './domain.mjs';
+import { day, uid } from './domain.mjs';
 export const offline = globalThis.location?.protocol === 'file:';
 export const today = (n = 0) => day(n, new Date(Date.now() + 10800000));
 const memory = {};
@@ -113,11 +114,7 @@ async function scan(image) {
     const {
       data
     } = await worker.recognize(image);
-    return {
-      date: parseDate(data.text),
-      raw: data.text.slice(0, 180),
-      engine: 'Tesseract.js'
-    };
+    return scanResult(data.text, 'Tesseract.js');
   } finally {
     await worker.terminate();
   }

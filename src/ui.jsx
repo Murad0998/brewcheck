@@ -1,7 +1,7 @@
 import React, { useEffect, useState as use } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Camera, Coffee, Check, ClipboardCheck, LayoutDashboard, ClipboardList, ListTodo, FileText, Store, Plus, Sparkles, Printer, X, Trash2, Clock3, ChartNoAxesCombined, KeyRound, ScanLine, LogOut } from 'lucide-react';
-import { expiry, score, status } from './domain.mjs';
+import { expiry, score, status, validDay } from './domain.mjs';
 import { call, compress, offline, save, stored, today } from './client.mjs';
 import { suggest, splitNotes } from './catalog.mjs';
 const date = d => d ? d.split('-').reverse().join('.') : '—';
@@ -194,46 +194,57 @@ function Editor({
       })) go('templates');
     }}>Сохранить шаблон</button></div>;
 }
-function Scanner({
-  a,
-  patch,
-  token,
-  mode
-}) {
-  const [busy, B] = use(false),
-    [raw, R] = use(''),
-    [value, V] = use(''),
-    [open, O] = use(false);
+function Scanner({ a, patch, token, mode }) {
+  const [busy, setBusy] = use(false);
+  const [scan, setScan] = use(null);
+  const [value, setValue] = use('');
+  const [open, setOpen] = use(false);
   const read = async () => {
-    B(true);
-    V('');
-    R('');
+    setBusy(true);
+    setValue('');
+    setScan(null);
+    let timer;
     try {
-      const r = await Promise.race([call({
-        type: 'ocr',
-        image: a.file
-      }, token), new Promise((_, reject) => setTimeout(() => reject(Error()), 35000))]);
-      V(r.date);
-      R(r.engine + ' · ' + (r.raw || 'Нет уверенного результата') + (r.date ? '' : ' · Введите дату вручную'));
+      const result = await Promise.race([
+        call({ type: 'ocr', image: a.file }, token),
+        new Promise((_, reject) => { timer = setTimeout(reject, 35000); })
+      ]);
+      setScan(result);
+      setValue(result.date);
     } catch {
-      R('Распознавание не удалось. Введите дату вручную.');
+      setScan({ dates: [], error: 'Распознавание не удалось. Введите дату вручную.' });
     } finally {
-      B(false);
+      clearTimeout(timer);
+      setBusy(false);
     }
   };
-  const result = value && /^20\d\d-\d\d-\d\d$/.test(value) ? expiry(value, today()) : null;
-  return <div className="scan"><button className="plain" onClick={() => O(!open)}><ScanLine /> Проверить срок годности</button>
- {open && <div className="scanBody"><small>Снимите крупно только поле «Годен до». {mode === 'OpenAI' ? 'При распознавании фото передаётся в OpenAI.' : mode === 'Tesseract.js' ? 'Для загрузки модели нужен интернет.' : 'Распознавание на Mac.'}</small>
- <button disabled={!a.file || busy} onClick={read}>{busy ? 'Распознаём…' : 'Распознать фото'}</button>
- {raw && <small>{raw}</small>}<label>Сверьте дату с упаковкой<input type="date" min="2000-01-01" max="2099-12-31" value={value} onChange={e => V(e.target.value)} /></label>
- {result && <><b className={!result.ok ? 'red' : ''}>{result.label}</b>
- <button onClick={() => {
-          patch({
-            ok: result.ok,
-            note: 'Годен до ' + date(value) + '. ' + result.label
-          });
-          O(false);
-        }}>Подтвердить ответ «{result.ok ? 'Да' : 'Нет'}»</button></>}</div>}</div>;
+  const result = validDay(value) ? expiry(value, today()) : null;
+  const confirmDate = () => {
+    const note = 'Годен до ' + date(value) + '. ' + result.label;
+    patch({ ok: result.ok, note, scanNote: note });
+    setOpen(false);
+  };
+  return <div className="scan">
+    <button className="plain" aria-expanded={open} onClick={() => setOpen(!open)}><ScanLine /> Проверить срок годности</button>
+    {open && <div className="scanBody">
+      <small>Снимите крупно поле «Годен до». {mode === 'OpenAI' ? 'При распознавании фото передаётся в OpenAI.' : mode === 'Tesseract.js' ? 'Для загрузки модели нужен интернет.' : 'Распознавание на Mac.'}</small>
+      <button disabled={!a.file || busy} onClick={read}>{busy ? 'Распознаём…' : 'Распознать фото'}</button>
+      {scan && a.file && <img className="labelPhoto" src={a.file} alt="Упаковка для сверки даты" />}
+      {scan && <div aria-live="polite">
+        {scan.error || (!scan.dates.length ? 'Дата не найдена. Введите её вручную.' :
+          scan.date ? 'Сверьте срок с упаковкой.' : scan.dates.length > 1 ?
+            'Найдено несколько дат. Выберите «Годен до».' :
+            'Проверьте подпись. Выберите дату, только если это «Годен до».')}
+        {scan.dates.length > 0 && <div className="row wrap candidates">
+          {scan.dates.map(d => <button key={d} aria-pressed={value === d} className={value === d ? 'yes' : ''} onClick={() => setValue(d)}>{date(d)}</button>)}
+        </div>}
+        {scan.engine && <details><summary>{scan.engine} · текст с фото</summary><small>{scan.raw || 'Текст не найден'}</small></details>}
+      </div>}
+      <label>Годен до<input type="date" disabled={busy} min="2000-01-01" max="2099-12-31" value={value} onChange={e => setValue(e.target.value)} /></label>
+      {result && <><b role="status" className={!result.ok ? 'red' : ''}>{result.label}</b>
+        <button className="primary" onClick={confirmDate}>Подтвердить ответ «{result.ok ? 'Да' : 'Нет'}»</button></>}
+    </div>}
+  </div>;
 }
 function Inspection({
   s,
@@ -252,6 +263,16 @@ function Inspection({
     due: today(1)
   });
   const [answers, A] = use(() => tpl.items.map(blank));
+  const changePhoto = (i, file) => A(old => old.map((a, k) => {
+    if (i !== k) return a;
+    const updated = { ...a, file, photoVersion: (a.photoVersion || 0) + 1 };
+    if (a.scanNote) {
+      updated.ok = undefined;
+      if (a.note === a.scanNote) updated.note = '';
+      updated.scanNote = undefined;
+    }
+    return updated;
+  }));
   const count = answers.filter(a => a.ok != null).length;
   const patch = (i, x) => A(old => old.map((a, k) => i === k ? {
     ...a,
@@ -280,10 +301,8 @@ function Inspection({
  <input placeholder={a.ok === false ? 'Что исправить?' : 'Комментарий'} maxLength={300} value={a.note} onChange={e => change({
           note: e.target.value
         })} />
- <Photo value={a.file} required={it.photo} onChange={file => change({
-          file
-        })} label={it.photo ? 'Обязательное фото' : 'Добавить фото'} />
- {/срок|молок|годен|годност|дат[ауые]|просроч|упаков|маркиров|хранен/i.test(it.q) && <Scanner key={a.file?.slice(-60)} a={a} patch={change} token={token} mode={mode} />}
+ <Photo value={a.file} required={it.photo} onChange={file => changePhoto(i, file)} label={it.photo ? 'Обязательное фото' : 'Добавить фото'} />
+ {/срок|молок|годен|годност|дат[ауые]|просроч|упаков|маркиров|хранен/i.test(it.q) && <Scanner key={a.photoVersion || 0} a={a} patch={change} token={token} mode={mode} />}
  {a.ok === false && <div className="alert"><b>Будет создана задача</b><div className="dual fields"><label>Ответственный<input maxLength={60} placeholder="Имя сотрудника" value={a.owner} onChange={e => change({
                 owner: e.target.value
               })} /></label><label>Исправить до<input type="date" min={today()} value={a.due} onChange={e => change({
@@ -296,7 +315,7 @@ function Inspection({
         type: 'audit',
         place,
         id,
-        answers
+        answers: answers.map(({ photoVersion, scanNote, ...answer }) => answer)
       });
       if (r) go('report', r.audits[0].id);
     }}>Завершить проверку</button></div>;
