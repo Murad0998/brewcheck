@@ -4,7 +4,7 @@ import { Camera, Coffee, Check, ClipboardCheck, LayoutDashboard, ClipboardList, 
 import { expiry, score, status, validDay } from './domain.mjs';
 import { manualAnswer, replacePhoto } from './answers.mjs';
 import { selectionBox } from './scanner.mjs';
-import { scan as browserScan, call, compress, offline, save, stored, today } from './client.mjs';
+import { scan as browserScan, call, compress, offline, recordVisit, save, stored, today } from './client.mjs';
 import { suggest, splitNotes } from './catalog.mjs';
 const date = d => d ? d.split('-').reverse().join('.') : '—';
 const nav = [['home', 'Обзор', LayoutDashboard], ['templates', 'Шаблоны', ClipboardList], ['tasks', 'Задачи', ListTodo], ['reports', 'Отчёты', FileText], ['account', 'Сеть', Store]];
@@ -19,9 +19,7 @@ function Landing({
     [mail, M] = use(''),
     [sent, S] = use(false);
   useEffect(() => {
-    call({
-      type: 'visit'
-    }).catch(() => {});
+    void recordVisit();
   }, []);
   const toggle = p => {
     set(p);

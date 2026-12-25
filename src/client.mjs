@@ -18,6 +18,30 @@ export const save = (k, v) => {
     memory[k] = v;
   }
 };
+// Count one landing session per tab. App reloads may briefly render Landing
+// while an existing workspace is being restored.
+let visitPending = false;
+export async function recordVisit(send = call) {
+  if (stored('brew-token') || visitPending) return;
+  const key = 'brew-landing-visit';
+  try {
+    if (sessionStorage.getItem(key)) return;
+  } catch {
+    // When storage is unavailable the in-memory flag still covers remounts.
+  }
+  visitPending = true;
+  try {
+    await send({ type: 'visit' });
+  } catch {
+    visitPending = false;
+    return;
+  }
+  try {
+    sessionStorage.setItem(key, '1');
+  } catch {
+    // The visit was recorded. Do not retry on a storage error.
+  }
+}
 const sessionData = new Map();
 let temporary=false;
 async function local(key,value){
