@@ -63,3 +63,16 @@ test('expiry boundaries and ambiguous OCR', () => {
 test('do not propose dates labeled as production', () => {
   for (const t of ['Изготовлено 01.01.2026', 'MFG 21.12.26', 'Произведено 13/03/26']) assert.equal(parseDate(t), '');
 });
+
+test('expiry is validated on the audit day and kept apart from the employee comment', () => {
+  const data = { file:'a', expiresOn:'2026-12-23', note:'Заменить пакет' };
+  const {audit,tasks} = run(data);
+  assert.equal(audit.rows[1].expiresOn, data.expiresOn);
+  assert.equal(audit.rows[1].note, data.note);
+  assert.equal(tasks[0].title, data.note);
+  assert.throws(() => run({...data,ok:true}), /срок годности/);
+  assert.throws(() => run({...data,expiresOn:now}), /срок годности/);
+  assert.throws(() => run({...data,expiresOn:'2026-02-31'}), /дату/);
+  assert.equal(run({...data,expiresOn:now,ok:true}).audit.score,100);
+  assert.throws(() => run({file:'a',ok:true,note:'Годен до 21.12.2026. Срок истёк 2026-12-21'}), /срок годности/);
+});

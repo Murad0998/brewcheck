@@ -47,21 +47,25 @@ export async function api(db, env, body, token, native) {
   }
   const prev = JSON.parse(row.payload);
   check(body.version === prev.version, 'Данные изменились. Обновите страницу.');
+  const state = apply(prev, body, day(0, new Date(Date.now() + 3 * 3600000)));
   const uploads = [];
   function attach(obj, field) {
     if (!obj[field]) return;
     photo(obj[field]);
     const id = uid();
-    uploads.push(db.prepare('INSERT INTO photos VALUES(?,?,?)').bind(id, key, obj[field]));
+    // The uploads and final UPDATE share the same revision guard and transaction.
+    // A competing writer that lost the race inserts zero rows.
+    uploads.push(db.prepare(
+      'INSERT INTO photos(id,owner,data) SELECT ?,key,? FROM workspaces WHERE key=? AND rev=?'
+    ).bind(id, obj[field], key, prev.version));
     obj[field] = id;
   }
-  if (type === 'audit') body.answers.forEach(a => attach(a, 'file'));
-  if (type === 'close') attach(body, 'after');
-  const state = apply(prev, body, day(0, new Date(Date.now() + 3 * 3600000)));
+  if (type === 'audit') state.audits[0].rows.forEach(row => attach(row, 'file'));
+  if (type === 'close') attach(state.tasks.find(task => task.id === body.id), 'after');
   const payload = JSON.stringify(state);
   check(new TextEncoder().encode(payload).length < 1800000, 'Достигнут лимит демоверсии');
   const update = db.prepare('UPDATE workspaces SET payload=?,rev=? WHERE key=? AND rev=?').bind(payload, state.version, key, prev.version);
-  const [out] = await db.batch([update, ...uploads]);
+  const out = (await db.batch([...uploads, update])).at(-1);
   check(out.meta.changes === 1, 'Данные изменились. Обновите страницу.');
   return {
     state

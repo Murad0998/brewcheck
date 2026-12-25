@@ -41,6 +41,17 @@ export function inspect(template, place, answers, today = day()) {
   const rows = tpl.items.map((item, k) => {
     const a = answers[k] || {};
     check(!item.photo || a.file, 'Нужно фото к пункту ' + (k + 1));
+    // Older tabs embedded the verdict in the editable comment.
+    const note = a.note?.trim() || '';
+    const legacy = /^Годен до (\d{2})\.(\d{2})\.(20\d{2})\. (Срок истёк |Последний день срока|До окончания срока )/.exec(note);
+    if (legacy) {
+      const [,d,m,y,label] = legacy;
+      check(expiry([y,m,d].join('-'), today).ok === a.ok && a.ok === !label.startsWith('Срок истёк'),
+        'Обновите страницу и проверьте срок годности');
+    }
+    if (a.expiresOn != null) {
+      check(expiry(a.expiresOn, today).ok === a.ok, 'Проверьте срок годности в пункте ' + (k + 1));
+    }
     if (a.ok === false) {
       check(a.owner?.trim() && validDay(a.due) && a.due >= today, 'Проверьте ответственного и срок');
       tasks.push({
@@ -48,7 +59,7 @@ export function inspect(template, place, answers, today = day()) {
         audit: id,
         k,
         place,
-        title: a.note?.trim() || item.q,
+        title: note || (a.expiresOn ? 'Срок истёк · ' + item.q : item.q),
         owner: a.owner.trim(),
         due: a.due
       });
@@ -57,7 +68,8 @@ export function inspect(template, place, answers, today = day()) {
       ...item,
       ok: a.ok,
       file: a.file || '',
-      note: a.note?.trim() || ''
+      ...(a.expiresOn ? { expiresOn: a.expiresOn } : {}),
+      note
     };
   });
   return {

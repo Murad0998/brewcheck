@@ -2,6 +2,7 @@ import React, { useEffect, useState as use } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Camera, Coffee, Check, ClipboardCheck, LayoutDashboard, ClipboardList, ListTodo, FileText, Store, Plus, Sparkles, Printer, X, Trash2, Clock3, ChartNoAxesCombined, KeyRound, ScanLine, LogOut } from 'lucide-react';
 import { expiry, score, status, validDay } from './domain.mjs';
+import { manualAnswer, replacePhoto } from './answers.mjs';
 import { selectionBox } from './scanner.mjs';
 import { scan as browserScan, call, compress, offline, save, stored, today } from './client.mjs';
 import { suggest, splitNotes } from './catalog.mjs';
@@ -236,8 +237,8 @@ function Scanner({ a, patch, token, mode }) {
     setValue('');
     setScan(null);
   };
-  const [value, setValue] = use('');
-  const [open, setOpen] = use(false);
+  const [value, setValue] = use(a.expiresOn || '');
+  const [open, setOpen] = use(!!a.recheck);
   const read = async () => {
     setBusy(true);
     setValue('');
@@ -260,12 +261,18 @@ function Scanner({ a, patch, token, mode }) {
   };
   const result = validDay(value) ? expiry(value, today()) : null;
   const confirmDate = () => {
-    const note = 'Годен до ' + date(value) + '. ' + result.label;
-    patch({ ok: result.ok, note, scanNote: note });
+    patch({ ok: result.ok, expiresOn: value, recheck: false });
     setOpen(false);
   };
   return <div className="scan">
-    <button className="plain" aria-expanded={open} onClick={() => setOpen(!open)}><ScanLine /> Проверить срок годности</button>
+    {a.expiresOn && <b>Годен до {date(a.expiresOn)} · {expiry(a.expiresOn, today()).label}</b>}
+    {a.recheck ? <div className="alert" role="alert">
+      Ответ сброшен. Сверьте дату с упаковкой и подтвердите её заново.
+      <button className="plain" onClick={() => patch({ recheck: false })}>Ответить вручную без даты</button>
+    </div> : <button className="plain" aria-expanded={open} onClick={() => {
+      if (a.expiresOn) patch({ ok: undefined, expiresOn: undefined, recheck: true });
+      else setOpen(!open);
+    }}><ScanLine />{a.expiresOn ? 'Проверить дату заново' : 'Проверить срок годности'}</button>}
     {open && <div className="scanBody">
       <small>Снимите крупно поле «Годен до». {mode === 'OpenAI' ? 'При распознавании фото передаётся в OpenAI.' : mode === 'Tesseract.js' ? 'Для загрузки модели нужен интернет.' : 'Распознавание на Mac.'}</small>
       {a.file && mode === 'Tesseract.js' && <button className="plain" disabled={busy} onClick={() => {
@@ -311,16 +318,9 @@ function Inspection({
     due: today(1)
   });
   const [answers, A] = use(() => tpl.items.map(blank));
-  const changePhoto = (i, file) => A(old => old.map((a, k) => {
-    if (i !== k) return a;
-    const updated = { ...a, file, photoVersion: (a.photoVersion || 0) + 1 };
-    if (a.scanNote) {
-      updated.ok = undefined;
-      if (a.note === a.scanNote) updated.note = '';
-      updated.scanNote = undefined;
-    }
-    return updated;
-  }));
+  const changePhoto = (i, file) => A(old => old.map((a, k) =>
+    i === k ? replacePhoto(a, file) : a
+  ));
   const count = answers.filter(a => a.ok != null).length;
   const patch = (i, x) => A(old => old.map((a, k) => i === k ? {
     ...a,
@@ -341,16 +341,12 @@ function Inspection({
       const a = answers[i],
         change = v => patch(i, v);
       return <section className="card question" key={id + i}><small>Пункт {i + 1} · {it.points} балл.</small><h2>{it.q}</h2>
- <div className="dual"><button className={a.ok === true ? 'yes' : ''} onClick={() => change({
-            ok: true
-          })}><Check />Да</button><button className={a.ok === false ? 'no' : ''} onClick={() => change({
-            ok: false
-          })}><X />Нет</button></div>
+ <div className="dual"><button className={a.ok === true ? 'yes' : ''} disabled={a.recheck} onClick={() => change(manualAnswer(a, true))}><Check />Да</button><button className={a.ok === false ? 'no' : ''} disabled={a.recheck} onClick={() => change(manualAnswer(a, false))}><X />Нет</button></div>
  <input placeholder={a.ok === false ? 'Что исправить?' : 'Комментарий'} maxLength={300} value={a.note} onChange={e => change({
           note: e.target.value
         })} />
  <Photo value={a.file} required={it.photo} onChange={file => changePhoto(i, file)} label={it.photo ? 'Обязательное фото' : 'Добавить фото'} />
- {/срок|молок|годен|годност|дат[ауые]|просроч|упаков|маркиров|хранен/i.test(it.q) && <Scanner key={a.photoVersion || 0} a={a} patch={change} token={token} mode={mode} />}
+ {/срок|молок|годен|годност|дат[ауые]|просроч|упаков|маркиров|хранен/i.test(it.q) && <Scanner key={(a.photoVersion || 0) + '-' + !!a.recheck} a={a} patch={change} token={token} mode={mode} />}
  {a.ok === false && <div className="alert"><b>Будет создана задача</b><div className="dual fields"><label>Ответственный<input maxLength={60} placeholder="Имя сотрудника" value={a.owner} onChange={e => change({
                 owner: e.target.value
               })} /></label><label>Исправить до<input type="date" min={today()} value={a.due} onChange={e => change({
@@ -363,7 +359,7 @@ function Inspection({
         type: 'audit',
         place,
         id,
-        answers: answers.map(({ photoVersion, scanNote, ...answer }) => answer)
+        answers: answers.map(({ photoVersion, recheck, ...answer }) => answer)
       });
       if (r) go('report', r.audits[0].id);
     }}>Завершить проверку</button></div>;
@@ -405,6 +401,7 @@ function Report({
  {a.rows.map((r, k) => {
         const t = s.tasks.find(t => t.audit === id && t.k === k);
         return <div className="answer" key={k}><div className="between"><b>{r.q}</b><span className={'tag ' + (r.ok ? '' : 'bad')}>{r.ok ? 'Да' : 'Нет'} · {r.ok ? r.points : 0}/{r.points}</span></div>
+ {r.expiresOn && <p>Годен до {date(r.expiresOn)} · {expiry(r.expiresOn, a.date).label}</p>}
  {r.note && <p>{r.note}</p>}<Evidence id={r.file} token={token} />
  {t && <div className="alert">Задача · {t.owner} · до {date(t.due)} · {status(t, today())}
  {t.after && <><p>После исправления · {date(t.closed)}</p><Evidence id={t.after} token={token} /></>}</div>}</div>;
